@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mes fichiers · Atlas Cloud</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fc;color:#152849;font:15px/1.5 system-ui,sans-serif}
+header{background:white;border-bottom:1px solid #dce4ef}main,nav{width:min(1080px,92%);margin:auto}
+nav,.line,.actions,.brand{display:flex;align-items:center;gap:10px}nav,.line{justify-content:space-between}nav{height:76px}
+.brand{font-size:20px;letter-spacing:-.7px}.brand svg{background:#225ad9;border-radius:12px;padding:7px}
+small,#stats{color:#576c89}h1{font-size:34px;letter-spacing:-1px;margin:0}main{padding:44px 0}
+button,a{font:inherit;font-weight:600;font-size:14px;color:#204fae;cursor:pointer;border:1px solid #d5dfed;text-decoration:none;background:white;padding:9px 14px;border-radius:9px}
+button:hover,a:hover{background:#eef4ff}button:disabled{opacity:.6;cursor:wait}
+#drop{background:#eaf1ff;border:2px dashed #9db6ed;border-radius:18px;padding:32px;margin-top:24px;display:flex;align-items:center;gap:22px}
+#drop.over{background:#d4e3ff}#drop strong{font-size:19px}#drop p{margin:3px 0;color:#455c7d}
+#choose{margin-left:auto;background:#2055d7;color:white;padding:13px 20px;border:0}#choose:hover{background:#173fa2}
+#notice{min-height:26px;margin:14px 0;color:#076450;overflow-wrap:anywhere}
+section,dialog{border:1px solid #dce4f0;background:white;border-radius:16px;box-shadow:0 5px 18px #1a457608}
+.row,.head{display:grid;grid-template-columns:minmax(0,1fr) 105px 165px auto;align-items:center;padding:18px 22px;gap:12px}
+.row{border-top:1px solid #e6edf6;font-size:14px}.head{display:flex;justify-content:space-between}
+.file{display:flex;align-items:center;gap:13px;min-width:0}.file b{overflow-wrap:anywhere}
+.ext{background:#e1edff;color:#1b51ad;font-size:11px;font-weight:bold;padding:11px 6px;border-radius:8px;min-width:40px;text-align:center}
+.actions{flex-wrap:wrap;gap:7px}.danger{color:#aa2841}.danger:hover{background:#fff1f3}
+dialog{width:min(92%,460px);padding:28px;color:inherit}dialog::backdrop{background:#10234b66}
+input{width:100%;padding:12px;margin:0 0 16px;border:1px solid #bbcbea;border-radius:8px}
+footer{margin-top:24px;text-align:center;color:#627590;font-size:13px}
+@media(max-width:850px){.row{grid-template-columns:1fr auto}.file,.actions{grid-column:1/-1}#drop{flex-direction:column;text-align:center;padding:20px;gap:10px}#choose{margin:auto}main{padding-top:24px}.actions>*{padding:8px;font-size:13px}.row,.head{padding:15px}nav small{font-size:11px}}
+</style>
+<header><nav><b class="brand"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M6 19a5 5 0 0 1-1-10 7 7 0 0 1 13.5 1A4.5 4.5 0 0 1 18 19Z"/></svg>Atlas Cloud</b><small>Azurite · Stockage local</small></nav></header>
+<main>
+<div class="line"><h1>Mes fichiers</h1><button id="refresh">Actualiser</button></div>
+<div id="drop">
+<svg width="58" height="58" viewBox="0 0 48 48" fill="none" stroke="#2055d7" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M24 31V6M14 16 24 6 34 16M7 28v9q0 5 5 5h24q5 0 5-5v-9"/></svg>
+<div><strong>Dépose un fichier ici</strong><p>Le fichier sera enregistré dans le conteneur uploads.</p></div>
+<input type="file" id="picker" hidden><button id="choose">Choisir un fichier</button></div>
+<p role="status" id="notice"></p>
+<section><div class="head"><b>Conteneur uploads</b><span id="stats"></span></div><div id="files"></div></section>
+<footer>ENSA Tanger · Cloud Computing · Aya Akhaloui</footer>
+</main>
+<dialog id="share"><strong>Lien SAS en lecture seule</strong><p id="expiry"></p><input id="link" readonly aria-label="Lien temporaire"><div class="actions"><button id="copy">Copier le lien</button><button id="close">Fermer</button></div></dialog>
+<script>
+const el = id => document.getElementById(id);
+const endpoint = (action,name) => '/api/'+action+'?filename='+encodeURIComponent(name);
+let names = new Set();
+function message(text,error=false){
+  el('notice').textContent=text;
+  el('notice').style.color=error?'#ab233b':'#076450';
+}
+async function api(url,options={}){
+  const response=await fetch(url,{cache:'no-store',...options});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok || !data) throw Error(data?.erreur || 'Réponse inattendue de l’API (HTTP '+response.status+').');
+  return data;
+}
+function node(tag,text,cls=''){
+  const item=document.createElement(tag);
+  item.textContent=text;
+  item.className=cls;
+  return item;
+}
+function size(n){return n<1024?n+' o':(n/1024).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Ko'}
+async function run(action){
+  message('');
+  try{await action()}catch(e){message(e.message,true)}
+}
+// Chaque ligne utilise les données retournées par GET /api/list.
+async function list(){
+  const {fichiers}=await api('/api/list');
+  names=new Set(fichiers.map(f=>f.nom));
+  el('stats').textContent=fichiers.length+' fichier'+(fichiers.length>1?'s':'')+' · '+size(fichiers.reduce((s,f)=>s+f.taille,0));
+  el('files').replaceChildren();
+  if(!fichiers.length)el('files').append(node('div','Le conteneur est vide.','row'));
+  for(const f of fichiers){
+    const row=node('div','','row'), file=node('div','','file'), actions=node('div','','actions');
+    const ext=f.nom.includes('.')?f.nom.split('.').pop().slice(0,4).toUpperCase():'DOC';
+    file.append(node('span',ext,'ext'),node('b',f.nom));
+    const download=node('a','Télécharger');
+    download.href=endpoint('download',f.nom);
+    download.download=f.nom;
+    const sas=node('button','Lien SAS');
+    sas.onclick=()=>run(async()=>{
+      const data=await api(endpoint('sas',f.nom));
+      el('link').value=data.url;
+      el('copy').textContent='Copier le lien';
+      el('expiry').textContent='Accès local à '+f.nom+' jusqu’au '+new Date(data.expiration).toLocaleString('fr-FR')+'.';
+      el('share').showModal();
+    });
+    const remove=node('button','Supprimer','danger');
+    remove.onclick=()=>run(async()=>{
+      if(!confirm('Supprimer définitivement « '+f.nom+' » du conteneur uploads ?'))return;
+      await api(endpoint('delete',f.nom),{method:'DELETE'});
+      await list();
+      message(f.nom+' supprimé.');
+    });
+    actions.append(download,sas,remove);
+    row.append(file,node('span',size(f.taille)),node('small',new Date(f.date).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})),actions);
+    el('files').append(row);
+  }
+}
+// Le navigateur ajoute lui-même la délimitation multipart.
+async function upload(file){
+  if(!file || el('choose').disabled)return;
+  if(!file.size)throw Error('Le fichier est vide.');
+  if(names.has(file.name) && !confirm('Remplacer le fichier existant « '+file.name+' » ?'))return;
+  const form=new FormData();
+  form.append('file',file);
+  el('choose').disabled=true;
+  message('Envoi en cours…');
+  try{
+    await api('/api/upload',{method:'POST',body:form});
+    await list();
+    message(file.name+' enregistré dans uploads.');
+  }finally{el('choose').disabled=false}
+}
+el('refresh').onclick=()=>run(list);
+el('choose').onclick=()=>el('picker').click();
+el('picker').onchange=e=>{const file=e.target.files[0];e.target.value='';run(()=>upload(file))};
+el('drop').ondragover=e=>{e.preventDefault();el('drop').classList.add('over')};
+el('drop').ondragleave=()=>el('drop').classList.remove('over');
+el('drop').ondrop=e=>{
+  e.preventDefault();el('drop').classList.remove('over');
+  if(e.dataTransfer.files.length!==1)return message('Dépose un seul fichier à la fois.',true);
+  run(()=>upload(e.dataTransfer.files[0]));
+};
+el('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(el('link').value);el('copy').textContent='Lien copié'}
+  catch{el('link').select();el('copy').textContent='Appuie sur Ctrl + C'}
+};
+el('close').onclick=()=>el('share').close();
+el('share').onclose=()=>{el('link').value=''};
+run(list);
+</script>
+</html>

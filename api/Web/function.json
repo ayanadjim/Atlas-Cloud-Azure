@@ -1,0 +1,6 @@
+{
+  "bindings": [
+    {"name":"req","type":"httpTrigger","direction":"in","authLevel":"anonymous","methods":["get"],"route":"web"},
+    {"name":"res","type":"http","direction":"out"}
+  ]
+}
