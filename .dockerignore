@@ -1,0 +1,11 @@
+.git
+.gitignore
+.azurite
+**/node_modules
+**/local.settings.json
+**/.vscode
+**/.env
+**/*.log
+screenshots
+README.md
+*.pdf

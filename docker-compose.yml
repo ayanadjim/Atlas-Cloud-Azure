@@ -1,0 +1,35 @@
+services:
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    ports:
+      - "127.0.0.1:10000:10000"
+      - "127.0.0.1:7071:80"
+    volumes:
+      - atlas-data:/data
+    command: >
+      azurite --location /data
+      --blobHost 0.0.0.0
+      --queueHost 0.0.0.0
+      --tableHost 0.0.0.0
+      --skipApiVersionCheck
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(10000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build: .
+    image: mon-projet-azure:v1
+    network_mode: "service:azurite"
+    depends_on:
+      azurite:
+        condition: service_healthy
+    environment:
+      AzureWebJobsStorage: "UseDevelopmentStorage=true"
+      STORAGE_CONNECTION_STRING: "UseDevelopmentStorage=true"
+      BLOB_CONTAINER_NAME: "uploads"
+
+volumes:
+  atlas-data:
+    name: atlas-data
